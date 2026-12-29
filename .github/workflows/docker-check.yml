@@ -1,0 +1,36 @@
+name: Docker Build Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Build FastAPI Docker image
+        run: docker build -t fullstack-ai-backend .
+
+      - name: Smoke-test container startup and /health
+        run: |
+          docker run -d --name api-test -p 8000:8000 -e GEMINI_API_KEY=ci-placeholder fullstack-ai-backend
+          for i in $(seq 1 10); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              echo ""
+              echo "Container health check passed."
+              docker stop api-test
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs api-test
+          docker stop api-test
+          exit 1
